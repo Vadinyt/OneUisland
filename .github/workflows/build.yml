@@ -1,0 +1,80 @@
+name: Build & Verify OneUisland v2.0.0
+
+on:
+  push:
+    branches: [ "feature/oneuisland-v2" ]
+  pull_request:
+    branches: [ "feature/oneuisland-v2" ]
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source archive
+        run: |
+          if [ -f OneUisland-v2.0.0-dev.4-source.zip ]; then
+            unzip -q -o OneUisland-v2.0.0-dev.4-source.zip -d /tmp/src
+            cp -a /tmp/src/OneUisland-v2.0.0-dev.4/. .
+          fi
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and run pure-Java v2 unit tests
+        run: |
+          mkdir -p /tmp/v2_classes
+          javac -d /tmp/v2_classes \
+            app/src/main/java/dev/flexy/dynamicisland/core/*.java \
+            app/src/main/java/dev/flexy/dynamicisland/material/*.java \
+            app/src/main/java/dev/flexy/dynamicisland/motion/*.java \
+            app/src/main/java/dev/flexy/dynamicisland/media/*.java \
+            app/src/main/java/dev/flexy/dynamicisland/system/*.java \
+            app/src/main/java/dev/flexy/dynamicisland/assistant/*.java \
+            app/src/main/java/dev/flexy/dynamicisland/sdk/*.java \
+            app/src/main/java/dev/flexy/dynamicisland/stability/*.java \
+            app/src/test/java/dev/flexy/dynamicisland/core/V2UnitTests.java
+          java -cp /tmp/v2_classes dev.flexy.dynamicisland.core.V2UnitTests
+
+  android-build:
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source archive
+        run: |
+          if [ -f OneUisland-v2.0.0-dev.4-source.zip ]; then
+            unzip -q -o OneUisland-v2.0.0-dev.4-source.zip -d /tmp/src
+            cp -a /tmp/src/OneUisland-v2.0.0-dev.4/. .
+          fi
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0"
+      - name: Verify Gradle Wrapper integrity
+        run: test -f gradle/wrapper/gradle-wrapper.jar && chmod +x gradlew
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build Debug & Release APKs + Lint + AndroidTest APK
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug :app:assembleDebugAndroidTest --no-daemon
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk || test -f app/build/outputs/apk/release/app-release.apk
+          sha256sum app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk > SHA256SUMS.txt
+      - name: Upload unsigned/debug APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneUisland-v2.0.0-dev-apks
+          retention-days: 7
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            SHA256SUMS.txt
+            app/build/reports/lint-results-debug.htmlname: Build & Verify OneUisland v2.0.0
