@@ -96,5 +96,4 @@ jobs:
             --target "${{ github.sha }}" \
             --title "$TITLE" \
             --notes "Automated build from commit ${{ github.sha }} (workflow run #${{ github.run_number }})." \
-            --prerelease \
-            --latest
+            --prerelease
